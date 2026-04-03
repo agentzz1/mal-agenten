@@ -25,6 +25,19 @@ export class Game {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_game_free(ptr, 0);
     }
+    add_agent() {
+        wasm.game_add_agent(this.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    agent_count() {
+        const ret = wasm.game_agent_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    clear_memory() {
+        wasm.game_clear_memory(this.__wbg_ptr);
+    }
     /**
      * @param {string} canvas_id
      */
@@ -36,11 +49,47 @@ export class Game {
         GameFinalization.register(this, this.__wbg_ptr, this);
         return this;
     }
+    remove_agent() {
+        wasm.game_remove_agent(this.__wbg_ptr);
+    }
+    /**
+     * @param {number} value
+     */
+    set_glow_size(value) {
+        wasm.game_set_glow_size(this.__wbg_ptr, value);
+    }
+    /**
+     * @param {boolean} value
+     */
+    set_memory_blend(value) {
+        wasm.game_set_memory_blend(this.__wbg_ptr, value);
+    }
+    /**
+     * @param {number} value
+     */
+    set_memory_decay(value) {
+        wasm.game_set_memory_decay(this.__wbg_ptr, value);
+    }
+    /**
+     * @param {number} value
+     */
+    set_speed_multiplier(value) {
+        wasm.game_set_speed_multiplier(this.__wbg_ptr, value);
+    }
+    /**
+     * @param {number} value
+     */
+    set_trail_length(value) {
+        wasm.game_set_trail_length(this.__wbg_ptr, value);
+    }
     /**
      * @param {number} delta
      */
     tick(delta) {
         wasm.game_tick(this.__wbg_ptr, delta);
+    }
+    toggle_memory_blend() {
+        wasm.game_toggle_memory_blend(this.__wbg_ptr);
     }
 }
 if (Symbol.dispose) Game.prototype[Symbol.dispose] = Game.prototype.free;

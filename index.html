@@ -421,6 +421,140 @@
             height: 70vh;
             display: block;
         }
+
+        /* CONTROL PANEL */
+        .control-panel {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            background: rgba(10,10,11,0.92);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(222,165,132,0.2);
+            border-radius: 12px;
+            padding: 20px;
+            width: 280px;
+            z-index: 100;
+            display: none;
+        }
+        .control-panel.active { display: block; }
+        .control-panel h3 {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 14px;
+            color: var(--rust);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .control-group {
+            margin-bottom: 16px;
+        }
+        .control-group label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+        .control-group label span {
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--cyan);
+        }
+        .control-group input[type="range"] {
+            width: 100%;
+            height: 4px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: var(--bg3);
+            border-radius: 2px;
+            outline: none;
+        }
+        .control-group input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--rust);
+            cursor: pointer;
+            box-shadow: 0 0 8px rgba(222,165,132,0.5);
+        }
+        .control-group input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--rust);
+            cursor: pointer;
+            border: none;
+        }
+        .control-btn {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 8px;
+            background: var(--bg3);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 6px;
+            color: var(--text);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .control-btn:hover {
+            border-color: var(--rust);
+            color: var(--rust);
+        }
+        .control-btn.danger {
+            border-color: rgba(255,80,80,0.3);
+            color: #ff5050;
+        }
+        .control-btn.danger:hover {
+            background: rgba(255,80,80,0.1);
+        }
+        .control-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+        .toggle-switch {
+            width: 40px;
+            height: 20px;
+            background: var(--bg3);
+            border-radius: 10px;
+            position: relative;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        .toggle-switch.active {
+            background: var(--rust);
+        }
+        .toggle-switch::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 16px;
+            height: 16px;
+            background: #fff;
+            border-radius: 50%;
+            transition: transform 0.3s;
+        }
+        .toggle-switch.active::after {
+            transform: translateX(20px);
+        }
+        .agent-counter {
+            text-align: center;
+            padding: 8px;
+            background: var(--bg3);
+            border-radius: 6px;
+            margin-bottom: 12px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            color: var(--green);
+        }
         .game-loading {
             position: absolute;
             top: 50%;
@@ -795,6 +929,42 @@
                 <div>Loading Rust WASM...</div>
             </div>
             <canvas id="game"></canvas>
+
+            <!-- CONTROL PANEL -->
+            <div class="control-panel" id="control-panel">
+                <h3>&#x1F39B;&#xFE0F; Control Center</h3>
+
+                <div class="agent-counter" id="agent-counter">Agents: 20</div>
+
+                <div class="control-group">
+                    <label>Memory Decay <span id="decay-val">0.995</span></label>
+                    <input type="range" id="decay-slider" min="0.90" max="1.0" step="0.001" value="0.995">
+                </div>
+
+                <div class="control-group">
+                    <label>Speed <span id="speed-val">1.0x</span></label>
+                    <input type="range" id="speed-slider" min="0.1" max="5.0" step="0.1" value="1.0">
+                </div>
+
+                <div class="control-group">
+                    <label>Trail Length <span id="trail-val">30</span></label>
+                    <input type="range" id="trail-slider" min="5" max="150" step="1" value="30">
+                </div>
+
+                <div class="control-group">
+                    <label>Glow Size <span id="glow-val">5.0</span></label>
+                    <input type="range" id="glow-slider" min="1.0" max="15.0" step="0.5" value="5.0">
+                </div>
+
+                <div class="control-toggle">
+                    Memory Blend
+                    <div class="toggle-switch active" id="blend-toggle"></div>
+                </div>
+
+                <button class="control-btn" id="add-agent-btn">+ Add Agent</button>
+                <button class="control-btn" id="remove-agent-btn">- Remove Agent</button>
+                <button class="control-btn danger" id="clear-memory-btn">&#x1F5D1;&#xFE0F; Clear Memory</button>
+            </div>
         </div>
     </section>
 
@@ -823,6 +993,8 @@
         // Load the WASM game
         import init, { Game } from './pkg/mal_agenten.js';
 
+        let game;
+
         async function runGame() {
             await init();
             document.getElementById('game-loading').style.display = 'none';
@@ -836,7 +1008,7 @@
             resize();
             window.addEventListener('resize', resize);
 
-            const game = new Game('game');
+            game = new Game('game');
             let lastTime = performance.now();
 
             function loop(now) {
@@ -847,6 +1019,61 @@
             }
 
             requestAnimationFrame(loop);
+
+            // Show control panel
+            const panel = document.getElementById('control-panel');
+            panel.style.display = 'block';
+
+            // Wire up sliders
+            const decaySlider = document.getElementById('decay-slider');
+            const speedSlider = document.getElementById('speed-slider');
+            const trailSlider = document.getElementById('trail-slider');
+            const glowSlider = document.getElementById('glow-slider');
+            const blendToggle = document.getElementById('blend-toggle');
+            const agentCounter = document.getElementById('agent-counter');
+
+            decaySlider.addEventListener('input', () => {
+                const v = parseFloat(decaySlider.value);
+                document.getElementById('decay-val').textContent = v.toFixed(3);
+                game.set_memory_decay(v);
+            });
+
+            speedSlider.addEventListener('input', () => {
+                const v = parseFloat(speedSlider.value);
+                document.getElementById('speed-val').textContent = v.toFixed(1) + 'x';
+                game.set_speed_multiplier(v);
+            });
+
+            trailSlider.addEventListener('input', () => {
+                const v = parseInt(trailSlider.value);
+                document.getElementById('trail-val').textContent = v;
+                game.set_trail_length(v);
+            });
+
+            glowSlider.addEventListener('input', () => {
+                const v = parseFloat(glowSlider.value);
+                document.getElementById('glow-val').textContent = v.toFixed(1);
+                game.set_glow_size(v);
+            });
+
+            blendToggle.addEventListener('click', () => {
+                blendToggle.classList.toggle('active');
+                game.set_memory_blend(blendToggle.classList.contains('active'));
+            });
+
+            document.getElementById('add-agent-btn').addEventListener('click', () => {
+                game.add_agent();
+                agentCounter.textContent = 'Agents: ' + game.agent_count();
+            });
+
+            document.getElementById('remove-agent-btn').addEventListener('click', () => {
+                game.remove_agent();
+                agentCounter.textContent = 'Agents: ' + game.agent_count();
+            });
+
+            document.getElementById('clear-memory-btn').addEventListener('click', () => {
+                game.clear_memory();
+            });
         }
 
         runGame().catch(err => {
