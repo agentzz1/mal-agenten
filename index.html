@@ -1,65 +1,842 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MAL 20 - 20 Agenten (Rust WASM)</title>
+    <title>MEMORY LOOP — 20 Painting Agents in Rust</title>
     <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;600;800;900&display=swap');
+
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { background: #000; overflow: hidden; font-family: 'Courier New', monospace; }
-        canvas { display: block; }
-        #loading {
+
+        :root {
+            --rust: #DEA584;
+            --rust-dark: #B7472A;
+            --rust-glow: #FF6B35;
+            --bg: #0a0a0b;
+            --bg2: #111113;
+            --bg3: #1a1a1d;
+            --text: #e8e8e8;
+            --muted: #888;
+            --green: #00ff88;
+            --cyan: #00d4ff;
+            --purple: #a855f7;
+        }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* NAV */
+        nav {
             position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1000;
+            padding: 16px 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(10,10,11,0.85);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(222,165,132,0.1);
+        }
+        .nav-logo {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            font-size: 18px;
+            color: var(--rust);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .nav-logo .crab { font-size: 24px; }
+        .nav-links { display: flex; gap: 32px; }
+        .nav-links a {
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            transition: color 0.3s;
+        }
+        .nav-links a:hover { color: var(--rust); }
+
+        /* HERO */
+        .hero {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 120px 40px 80px;
+            position: relative;
+            overflow: hidden;
+        }
+        .hero::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(ellipse at 50% 50%, rgba(222,165,132,0.08) 0%, transparent 60%);
+            animation: heroGlow 8s ease-in-out infinite;
+        }
+        @keyframes heroGlow {
+            0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.5; }
+            50% { transform: scale(1.1) rotate(5deg); opacity: 1; }
+        }
+
+        .hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 20px;
+            background: rgba(222,165,132,0.1);
+            border: 1px solid rgba(222,165,132,0.2);
+            border-radius: 100px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            color: var(--rust);
+            margin-bottom: 32px;
+            position: relative;
+            z-index: 1;
+        }
+        .hero-badge .dot {
+            width: 8px;
+            height: 8px;
+            background: var(--green);
+            border-radius: 50%;
+            animation: pulse 2s ease-in-out infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.8); }
+        }
+
+        .hero h1 {
+            font-size: clamp(48px, 8vw, 120px);
+            font-weight: 900;
+            line-height: 0.95;
+            letter-spacing: -0.03em;
+            position: relative;
+            z-index: 1;
+        }
+        .hero h1 .line1 {
+            display: block;
+            background: linear-gradient(135deg, var(--rust) 0%, var(--rust-glow) 50%, var(--rust) 100%);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: shimmer 3s linear infinite;
+        }
+        @keyframes shimmer {
+            0% { background-position: 0% center; }
+            100% { background-position: 200% center; }
+        }
+        .hero h1 .line2 {
+            display: block;
+            color: var(--text);
+            -webkit-text-fill-color: var(--text);
+            font-size: 0.6em;
+        }
+
+        .hero-sub {
+            margin-top: 24px;
+            font-size: 18px;
+            color: var(--muted);
+            max-width: 600px;
+            line-height: 1.6;
+            position: relative;
+            z-index: 1;
+        }
+        .hero-sub code {
+            font-family: 'JetBrains Mono', monospace;
+            background: var(--bg3);
+            padding: 2px 8px;
+            border-radius: 4px;
+            color: var(--cyan);
+            font-size: 14px;
+        }
+
+        .hero-cta {
+            display: flex;
+            gap: 16px;
+            margin-top: 48px;
+            position: relative;
+            z-index: 1;
+        }
+        .btn {
+            padding: 14px 32px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 15px;
+            text-decoration: none;
+            transition: all 0.3s;
+            cursor: pointer;
+            border: none;
+            font-family: 'Inter', sans-serif;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--rust-dark), var(--rust-glow));
+            color: #fff;
+            box-shadow: 0 4px 24px rgba(255,107,53,0.3);
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 32px rgba(255,107,53,0.5);
+        }
+        .btn-secondary {
+            background: var(--bg3);
+            color: var(--text);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .btn-secondary:hover {
+            border-color: var(--rust);
+            color: var(--rust);
+        }
+
+        /* STATS BAR */
+        .stats-bar {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1px;
+            background: rgba(255,255,255,0.05);
+            border-top: 1px solid rgba(255,255,255,0.05);
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .stat {
+            padding: 40px;
+            text-align: center;
+            background: var(--bg);
+        }
+        .stat-value {
+            font-size: 48px;
+            font-weight: 900;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--rust);
+        }
+        .stat-label {
+            margin-top: 8px;
+            font-size: 13px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+
+        /* SECTIONS */
+        section {
+            padding: 120px 40px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .section-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            color: var(--rust);
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            margin-bottom: 16px;
+        }
+        .section-title {
+            font-size: clamp(32px, 4vw, 56px);
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            margin-bottom: 24px;
+        }
+        .section-desc {
+            font-size: 18px;
+            color: var(--muted);
+            max-width: 600px;
+            line-height: 1.7;
+        }
+
+        /* FEATURES GRID */
+        .features {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+            margin-top: 64px;
+        }
+        .feature-card {
+            background: var(--bg2);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 16px;
+            padding: 32px;
+            transition: all 0.4s;
+            position: relative;
+            overflow: hidden;
+        }
+        .feature-card:hover {
+            border-color: rgba(222,165,132,0.3);
+            transform: translateY(-4px);
+        }
+        .feature-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--rust), transparent);
+            opacity: 0;
+            transition: opacity 0.4s;
+        }
+        .feature-card:hover::before { opacity: 1; }
+        .feature-icon {
+            font-size: 32px;
+            margin-bottom: 16px;
+        }
+        .feature-card h3 {
+            font-size: 20px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+        .feature-card p {
+            font-size: 14px;
+            color: var(--muted);
+            line-height: 1.6;
+        }
+        .feature-tag {
+            display: inline-block;
+            padding: 4px 10px;
+            background: rgba(0,255,136,0.1);
+            color: var(--green);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            border-radius: 4px;
+            margin-top: 16px;
+        }
+
+        /* CODE BLOCK */
+        .code-section {
+            margin-top: 80px;
+        }
+        .code-block {
+            background: var(--bg2);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 16px;
+            overflow: hidden;
+            margin-top: 32px;
+        }
+        .code-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 24px;
+            background: var(--bg3);
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .code-header .dots {
+            display: flex;
+            gap: 8px;
+        }
+        .code-header .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        .code-header .dot:nth-child(1) { background: #ff5f57; }
+        .code-header .dot:nth-child(2) { background: #febc2e; }
+        .code-header .dot:nth-child(3) { background: #28c840; }
+        .code-header .filename {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            color: var(--muted);
+        }
+        .code-body {
+            padding: 24px;
+            overflow-x: auto;
+        }
+        .code-body pre {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            line-height: 1.7;
+            color: var(--text);
+        }
+        .code-body .kw { color: #c678dd; }
+        .code-body .fn { color: #61afef; }
+        .code-body .str { color: #98c379; }
+        .code-body .num { color: #d19a66; }
+        .code-body .cm { color: #5c6370; font-style: italic; }
+        .code-body .ty { color: #e5c07b; }
+        .code-body .op { color: #56b6c2; }
+
+        /* ARCHITECTURE */
+        .arch-flow {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            margin-top: 64px;
+            flex-wrap: wrap;
+        }
+        .arch-node {
+            background: var(--bg2);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 12px;
+            padding: 20px 28px;
+            text-align: center;
+            min-width: 140px;
+        }
+        .arch-node .icon { font-size: 28px; margin-bottom: 8px; }
+        .arch-node .label {
+            font-weight: 700;
+            font-size: 14px;
+        }
+        .arch-node .sub {
+            font-size: 11px;
+            color: var(--muted);
+            margin-top: 4px;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .arch-arrow {
+            color: var(--rust);
+            font-size: 24px;
+        }
+
+        /* GAME EMBED */
+        .game-section {
+            padding: 120px 40px;
+            text-align: center;
+        }
+        .game-container {
+            max-width: 1200px;
+            margin: 64px auto 0;
+            border-radius: 16px;
+            overflow: hidden;
+            border: 1px solid rgba(222,165,132,0.2);
+            box-shadow: 0 0 80px rgba(222,165,132,0.1);
+            position: relative;
+        }
+        .game-container canvas {
+            width: 100%;
+            height: 70vh;
+            display: block;
+        }
+        .game-loading {
+            position: absolute;
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            color: #0f0;
-            font-size: 24px;
-            z-index: 100;
-            text-shadow: 0 0 10px #0f0;
+            text-align: center;
         }
-        #controls {
-            position: fixed;
-            bottom: 10px;
-            left: 50%;
-            transform: translateX(-50%);
+        .game-loading .spinner {
+            width: 48px;
+            height: 48px;
+            border: 3px solid rgba(222,165,132,0.2);
+            border-top-color: var(--rust);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* MEMORY LOOP VISUAL */
+        .memory-visual {
+            margin-top: 80px;
             display: flex;
-            gap: 10px;
-            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            gap: 0;
         }
-        #controls button {
-            background: rgba(0,0,0,0.8);
-            border: 1px solid #0f0;
-            color: #0f0;
-            padding: 8px 16px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-family: inherit;
+        .memory-step {
+            text-align: center;
+            padding: 24px;
+        }
+        .memory-step .circle {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 12px;
+            font-size: 28px;
+            position: relative;
+        }
+        .memory-step:nth-child(1) .circle {
+            background: rgba(255,107,53,0.15);
+            border: 2px solid rgba(255,107,53,0.3);
+        }
+        .memory-step:nth-child(3) .circle {
+            background: rgba(0,212,255,0.15);
+            border: 2px solid rgba(0,212,255,0.3);
+        }
+        .memory-step:nth-child(5) .circle {
+            background: rgba(0,255,136,0.15);
+            border: 2px solid rgba(0,255,136,0.3);
+        }
+        .memory-step:nth-child(7) .circle {
+            background: rgba(168,85,247,0.15);
+            border: 2px solid rgba(168,85,247,0.3);
+        }
+        .memory-step .label {
             font-size: 12px;
-            transition: all 0.2s;
+            color: var(--muted);
+            font-family: 'JetBrains Mono', monospace;
         }
-        #controls button:hover {
-            background: #0f0;
-            color: #000;
+        .memory-arrow {
+            font-size: 20px;
+            color: var(--rust);
+            padding: 0 8px;
+        }
+
+        /* FOOTER */
+        footer {
+            padding: 60px 40px;
+            text-align: center;
+            border-top: 1px solid rgba(255,255,255,0.05);
+        }
+        footer .rust-crab { font-size: 48px; margin-bottom: 16px; }
+        footer p {
+            color: var(--muted);
+            font-size: 14px;
+        }
+        footer a {
+            color: var(--rust);
+            text-decoration: none;
+        }
+
+        /* PARTICLES */
+        .particles {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .particle {
+            position: absolute;
+            width: 2px;
+            height: 2px;
+            background: var(--rust);
+            border-radius: 50%;
+            opacity: 0;
+            animation: float linear infinite;
+        }
+        @keyframes float {
+            0% { opacity: 0; transform: translateY(100vh) scale(0); }
+            10% { opacity: 0.6; }
+            90% { opacity: 0.6; }
+            100% { opacity: 0; transform: translateY(-10vh) scale(1); }
+        }
+
+        /* RESPONSIVE */
+        @media (max-width: 768px) {
+            .features { grid-template-columns: 1fr; }
+            .stats-bar { grid-template-columns: repeat(2, 1fr); }
+            .nav-links { display: none; }
+            section { padding: 80px 24px; }
+            .arch-flow { flex-direction: column; }
+            .arch-arrow { transform: rotate(90deg); }
         }
     </style>
 </head>
 <body>
-    <div id="loading">Lade Rust WASM...</div>
-    <canvas id="game"></canvas>
-    <div id="controls">
-        <button onclick="clearCanvas()">Canvas löschen</button>
-        <button onclick="resetAgents()">Agenten reset</button>
+
+    <!-- PARTICLES -->
+    <div class="particles" id="particles"></div>
+
+    <!-- NAV -->
+    <nav>
+        <div class="nav-logo">
+            <span class="crab">&#x1F980;</span>
+            MEMORY LOOP
+        </div>
+        <div class="nav-links">
+            <a href="#features">Features</a>
+            <a href="#code">Code</a>
+            <a href="#architecture">Architecture</a>
+            <a href="#demo">Live Demo</a>
+            <a href="https://github.com/agentzz1/mal-agenten" target="_blank">GitHub</a>
+        </div>
+    </nav>
+
+    <!-- HERO -->
+    <section class="hero">
+        <div class="hero-badge">
+            <span class="dot"></span>
+            Built with Rust &middot; Compiled to WebAssembly
+        </div>
+        <h1>
+            <span class="line1">MEMORY LOOP</span>
+            <span class="line2">20 Agents. One Canvas. Pure Rust.</span>
+        </h1>
+        <p class="hero-sub">
+            A real-time generative art engine where 20 autonomous agents paint, chase, spiral, and vortex across an infinite canvas — powered by <code>Rust → WASM</code> running at 60fps in your browser.
+        </p>
+        <div class="hero-cta">
+            <a href="#demo" class="btn btn-primary">&#x25B6; Watch It Run</a>
+            <a href="https://github.com/agentzz1/mal-agenten" target="_blank" class="btn btn-secondary">&#x1F4C4; View Source</a>
+        </div>
+    </section>
+
+    <!-- STATS -->
+    <div class="stats-bar">
+        <div class="stat">
+            <div class="stat-value" id="stat-agents">20</div>
+            <div class="stat-label">Autonomous Agents</div>
+        </div>
+        <div class="stat">
+            <div class="stat-value">8</div>
+            <div class="stat-label">Unique Behaviors</div>
+        </div>
+        <div class="stat">
+            <div class="stat-value">60</div>
+            <div class="stat-label">FPS Target</div>
+        </div>
+        <div class="stat">
+            <div class="stat-value">100%</div>
+            <div class="stat-label">Rust / WASM</div>
+        </div>
     </div>
+
+    <!-- FEATURES -->
+    <section id="features">
+        <div class="section-label">Features</div>
+        <div class="section-title">What Makes It Tick</div>
+        <div class="section-desc">
+            Every agent is a Rust struct with its own physics, behavior tree, and paint trail — all compiled to WebAssembly for native-speed execution.
+        </div>
+
+        <div class="features">
+            <div class="feature-card">
+                <div class="feature-icon">&#x1F300;</div>
+                <h3>Spiral Agent</h3>
+                <p>Orbits the canvas center with expanding and contracting radius, creating hypnotic spiral patterns.</p>
+                <div class="feature-tag">behavior_spiral()</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">&#x1F3D3;</div>
+                <h3>Bouncer Agent</h3>
+                <p>Classic physics-based bouncing with velocity reflection on canvas boundaries.</p>
+                <div class="feature-tag">behavior_bounce()</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">&#x1F30A;</div>
+                <h3>Wave Agent</h3>
+                <p>Travels horizontally while oscillating vertically with sine-wave motion.</p>
+                <div class="feature-tag">behavior_wave()</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">&#x1F3AF;</div>
+                <h3>Chaser Agent</h3>
+                <p>Finds the nearest agent and pursues it with acceleration-based steering.</p>
+                <div class="feature-tag">behavior_chaser()</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">&#x1F32B;&#xFE0F;</div>
+                <h3>Drifter Agent</h3>
+                <p>Noise-driven movement with momentum and damping — organic, unpredictable paths.</p>
+                <div class="feature-tag">behavior_drifter()</div>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">&#x1F300;</div>
+                <h3>Vortex Agent</h3>
+                <p>Spirals inward toward canvas center, then respawns — creating vortex effects.</p>
+                <div class="feature-tag">behavior_vortex()</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- CODE -->
+    <section id="code" class="code-section">
+        <div class="section-label">Source Code</div>
+        <div class="section-title">Memory Loop in Rust</div>
+        <div class="section-desc">
+            The core render loop — where agent positions are written to a persistent memory buffer that decays over time, creating lasting trails.
+        </div>
+
+        <div class="code-block">
+            <div class="code-header">
+                <div class="dots">
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                </div>
+                <div class="filename">src/lib.rs — Memory Loop</div>
+            </div>
+            <div class="code-body">
+<pre><span class="cm">// The Memory Loop — persistent paint buffer with decay</span>
+<span class="kw">struct</span> <span class="ty">Game</span> {
+    <span class="cm">// ... agents, canvas, time ...</span>
+    memory: <span class="ty">Vec</span>&lt;<span class="ty">Vec</span>&lt;(<span class="ty">u32</span>, <span class="ty">u32</span>, <span class="ty">u32</span>, <span class="ty">f64</span>)&gt;&gt;,  <span class="cm">// RGBA memory buffer</span>
+    memory_decay: <span class="ty">f64</span>,                          <span class="cm">// 0.995 per frame</span>
+    memory_blend: <span class="ty">bool</span>,                         <span class="cm">// toggle blending</span>
+}
+
+<span class="kw">impl</span> <span class="ty">Game</span> {
+    <span class="kw">fn</span> <span class="fn">render</span>(&amp;<span class="kw">mut</span> <span class="kw">self</span>) {
+        <span class="cm">// 1. Fade previous frame</span>
+        <span class="kw">self</span>.ctx.<span class="fn">set_fill_style</span>(<span class="str">"rgba(0,0,0,0.03)"</span>);
+        <span class="kw">self</span>.ctx.<span class="fn">fill_rect</span>(<span class="num">0.0</span>, <span class="num">0.0</span>, w, h);
+
+        <span class="cm">// 2. Update &amp; paint each agent</span>
+        <span class="kw">for</span> (i, agent) <span class="kw">in</span> <span class="kw">self</span>.agents.<span class="fn">iter_mut</span>() {
+            agent.<span class="fn">update</span>(<span class="kw">self</span>.time, w, h, &amp;positions);
+
+            <span class="cm">// Write to memory buffer with radius blend</span>
+            <span class="kw">let</span> (r, g, b) = <span class="ty">AGENT_COLORS</span>[i];
+            <span class="kw">self</span>.memory[mx][my] = (r, g, b, <span class="num">1.0</span>);
+
+            <span class="cm">// Spread to neighbors (2px radius)</span>
+            <span class="kw">for</span> dx <span class="kw">in</span> -<span class="num">2</span>..<span class="num">=2</span> {
+                <span class="kw">for</span> dy <span class="kw">in</span> -<span class="num">2</span>..<span class="num">=2</span> {
+                    <span class="kw">let</span> intensity = (<span class="num">1.0</span> - dist / <span class="num">10.0</span>).<span class="fn">max</span>(<span class="num">0.0</span>);
+                    <span class="kw">self</span>.memory[nx][ny] = <span class="fn">blend</span>(intensity);
+                }
+            }
+        }
+
+        <span class="cm">// 3. Render memory buffer to canvas</span>
+        <span class="kw">if</span> <span class="kw">self</span>.memory_blend {
+            <span class="kw">for</span> x <span class="kw">in</span> <span class="num">0</span>..<span class="kw">self</span>.memory.<span class="fn">len</span>() {
+                <span class="kw">for</span> y <span class="kw">in</span> <span class="num">0</span>..<span class="kw">self</span>.memory[<span class="num">0</span>].<span class="fn">len</span>() {
+                    <span class="kw">let</span> (r, g, b, a) = <span class="kw">self</span>.memory[x][y];
+                    <span class="kw">if</span> a &gt; <span class="num">0.01</span> {
+                        ctx.<span class="fn">fill_rect</span>(px, py, scale, scale);
+                        <span class="cm">// Decay: fade memory each frame</span>
+                        <span class="kw">self</span>.memory[x][y] = (r, g, b, a * <span class="num">0.995</span>);
+                    }
+                }
+            }
+        }
+    }
+}</pre>
+            </div>
+        </div>
+    </section>
+
+    <!-- ARCHITECTURE -->
+    <section id="architecture">
+        <div class="section-label">Architecture</div>
+        <div class="section-title">How It Works</div>
+        <div class="section-desc">
+            From Rust source to pixels on your screen — the full compilation and execution pipeline.
+        </div>
+
+        <div class="arch-flow">
+            <div class="arch-node">
+                <div class="icon">&#x1F980;</div>
+                <div class="label">Rust Source</div>
+                <div class="sub">src/lib.rs</div>
+            </div>
+            <div class="arch-arrow">&#x2192;</div>
+            <div class="arch-node">
+                <div class="icon">&#x2699;&#xFE0F;</div>
+                <div class="label">Cargo Build</div>
+                <div class="sub">wasm32 target</div>
+            </div>
+            <div class="arch-arrow">&#x2192;</div>
+            <div class="arch-node">
+                <div class="icon">&#x1F4E6;</div>
+                <div class="label">WASM Binary</div>
+                <div class="sub">.wasm + .js bindings</div>
+            </div>
+            <div class="arch-arrow">&#x2192;</div>
+            <div class="arch-node">
+                <div class="icon">&#x1F310;</div>
+                <div class="label">Browser</div>
+                <div class="sub">WebAssembly VM</div>
+            </div>
+            <div class="arch-arrow">&#x2192;</div>
+            <div class="arch-node">
+                <div class="icon">&#x1F3A8;</div>
+                <div class="label">Canvas 2D</div>
+                <div class="sub">60 FPS rendering</div>
+            </div>
+        </div>
+
+        <!-- MEMORY LOOP VISUAL -->
+        <div class="memory-visual">
+            <div class="memory-step">
+                <div class="circle">&#x1F3AE;</div>
+                <div class="label">Agent Update</div>
+            </div>
+            <div class="memory-arrow">&#x2192;</div>
+            <div class="memory-step">
+                <div class="circle">&#x1F4BE;</div>
+                <div class="label">Write Memory</div>
+            </div>
+            <div class="memory-arrow">&#x2192;</div>
+            <div class="memory-step">
+                <div class="circle">&#x1F5BC;&#xFE0F;</div>
+                <div class="label">Render Buffer</div>
+            </div>
+            <div class="memory-arrow">&#x2192;</div>
+            <div class="memory-step">
+                <div class="circle">&#x2728;</div>
+                <div class="label">Decay &amp; Blend</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- GAME DEMO -->
+    <section id="demo" class="game-section">
+        <div class="section-label">Live Demo</div>
+        <div class="section-title">See It In Action</div>
+        <div class="section-desc" style="margin: 0 auto;">
+            This is the actual Rust WASM application running in your browser right now. No JavaScript game logic — pure compiled Rust.
+        </div>
+
+        <div class="game-container">
+            <div class="game-loading" id="game-loading">
+                <div class="spinner"></div>
+                <div>Loading Rust WASM...</div>
+            </div>
+            <canvas id="game"></canvas>
+        </div>
+    </section>
+
+    <!-- FOOTER -->
+    <footer>
+        <div class="rust-crab">&#x1F980;</div>
+        <p>Built with <a href="https://www.rust-lang.org/" target="_blank">Rust</a> &middot; Compiled to <a href="https://webassembly.org/" target="_blank">WebAssembly</a> &middot; Hosted on <a href="https://pages.github.com/" target="_blank">GitHub Pages</a></p>
+        <p style="margin-top: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #555;">
+            cargo build --target wasm32-unknown-unknown --release
+        </p>
+    </footer>
+
     <script type="module">
+        // Particles
+        const particlesEl = document.getElementById('particles');
+        for (let i = 0; i < 40; i++) {
+            const p = document.createElement('div');
+            p.className = 'particle';
+            p.style.left = Math.random() * 100 + '%';
+            p.style.animationDuration = (8 + Math.random() * 12) + 's';
+            p.style.animationDelay = Math.random() * 10 + 's';
+            p.style.width = p.style.height = (1 + Math.random() * 2) + 'px';
+            particlesEl.appendChild(p);
+        }
+
+        // Load the WASM game
         import init, { Game } from './pkg/mal_agenten.js';
 
-        let game;
-
-        async function run() {
+        async function runGame() {
             await init();
-            document.getElementById('loading').style.display = 'none';
-            game = new Game('game');
+            document.getElementById('game-loading').style.display = 'none';
+            const canvas = document.getElementById('game');
+            const container = canvas.parentElement;
+
+            function resize() {
+                canvas.width = container.clientWidth;
+                canvas.height = container.clientHeight || window.innerHeight * 0.7;
+            }
+            resize();
+            window.addEventListener('resize', resize);
+
+            const game = new Game('game');
             let lastTime = performance.now();
 
             function loop(now) {
@@ -72,21 +849,9 @@
             requestAnimationFrame(loop);
         }
 
-        window.clearCanvas = function() {
-            if (game) {
-                // Canvas wird durch die nächste Frame automatisch gelöscht
-            }
-        };
-
-        window.resetAgents = function() {
-            if (game) {
-                game = new Game('game');
-            }
-        };
-
-        run().catch(err => {
-            document.getElementById('loading').textContent = 'Fehler: ' + err;
-            document.getElementById('loading').style.color = '#f00';
+        runGame().catch(err => {
+            document.getElementById('game-loading').innerHTML =
+                '<div style="color:#f66">Failed to load WASM: ' + err.message + '</div>';
         });
     </script>
 </body>
