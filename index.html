@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MAL 20 - 20 Agenten (Rust WASM)</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #000; overflow: hidden; font-family: 'Courier New', monospace; }
+        canvas { display: block; }
+        #loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #0f0;
+            font-size: 24px;
+            z-index: 100;
+            text-shadow: 0 0 10px #0f0;
+        }
+        #controls {
+            position: fixed;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            z-index: 100;
+        }
+        #controls button {
+            background: rgba(0,0,0,0.8);
+            border: 1px solid #0f0;
+            color: #0f0;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+        #controls button:hover {
+            background: #0f0;
+            color: #000;
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">Lade Rust WASM...</div>
+    <canvas id="game"></canvas>
+    <div id="controls">
+        <button onclick="clearCanvas()">Canvas löschen</button>
+        <button onclick="resetAgents()">Agenten reset</button>
+    </div>
+    <script type="module">
+        import init, { Game } from './pkg/mal_agenten.js';
+
+        let game;
+
+        async function run() {
+            await init();
+            document.getElementById('loading').style.display = 'none';
+            game = new Game('game');
+            let lastTime = performance.now();
+
+            function loop(now) {
+                const delta = now - lastTime;
+                lastTime = now;
+                game.tick(delta);
+                requestAnimationFrame(loop);
+            }
+
+            requestAnimationFrame(loop);
+        }
+
+        window.clearCanvas = function() {
+            if (game) {
+                // Canvas wird durch die nächste Frame automatisch gelöscht
+            }
+        };
+
+        window.resetAgents = function() {
+            if (game) {
+                game = new Game('game');
+            }
+        };
+
+        run().catch(err => {
+            document.getElementById('loading').textContent = 'Fehler: ' + err;
+            document.getElementById('loading').style.color = '#f00';
+        });
+    </script>
+</body>
+</html>

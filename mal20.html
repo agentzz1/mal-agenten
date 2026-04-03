@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MAL 20 - 20 Agenten Browser Spiel</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #000; overflow: hidden; font-family: 'Courier New', monospace; }
+        canvas { display: block; }
+        #ui {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.8);
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 12px;
+            z-index: 100;
+            min-width: 240px;
+        }
+        #ui h2 {
+            color: #0f0;
+            font-size: 16px;
+            margin-bottom: 8px;
+            text-shadow: 0 0 10px #0f0;
+        }
+        .agent-row {
+            display: flex;
+            align-items: center;
+            margin: 3px 0;
+            font-size: 11px;
+            color: #ccc;
+        }
+        .agent-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+            flex-shrink: 0;
+        }
+        .agent-name { flex: 1; }
+        .agent-score { color: #fff; margin-left: 8px; }
+        .agent-behavior { color: #888; margin-left: 4px; font-size: 10px; }
+        #progress-bar {
+            margin-top: 10px;
+            background: #222;
+            border-radius: 4px;
+            height: 14px;
+            overflow: hidden;
+        }
+        #progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #0f0, #0ff);
+            transition: width 0.3s;
+            width: 0%;
+        }
+        #progress-text {
+            color: #fff;
+            font-size: 11px;
+            margin-top: 4px;
+        }
+        #controls {
+            position: fixed;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            z-index: 100;
+        }
+        #controls button {
+            background: rgba(0,0,0,0.8);
+            border: 1px solid #0f0;
+            color: #0f0;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+        #controls button:hover {
+            background: #0f0;
+            color: #000;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="game"></canvas>
+    <div id="ui"></div>
+    <div id="controls">
+        <button onclick="clearCanvas()">Canvas löschen</button>
+        <button onclick="toggleTrails()">Trails an/aus</button>
+        <button onclick="resetAgents()">Agenten reset</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        const ui = document.getElementById('ui');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            painting = new Array(Math.floor(canvas.width / PAINT_SCALE))
+                .fill(null).map(() => new Array(Math.floor(canvas.height / PAINT_SCALE)).fill(0));
+        });
+
+        const NUM_AGENTS = 20;
+        const PAINT_SCALE = 4;
+        let showTrails = true;
+
+        const BEHAVIORS = ['Spirale', 'Bouncer', 'Welle', 'Jäger', 'Drifter', 'Orbiter', 'Zickzack', 'Vortex'];
+
+        const AGENT_NAMES = [
+            'Spiral', 'Bouncer', 'Wave', 'Chaser', 'Drifter',
+            'Orbiter', 'Zigzag', 'Pulsar', 'Vortex', 'Phantom',
+            'Comet', 'Nebula', 'Quasar', 'Eclipse', 'Meteor',
+            'Aurora', 'Cosmos', 'Nova', 'Stellar', 'Zenith',
+        ];
+
+        const AGENT_COLORS = [
+            [255, 50, 50], [50, 255, 50], [50, 50, 255], [255, 255, 50],
+            [255, 50, 255], [50, 255, 255], [255, 150, 50], [150, 50, 255],
+            [50, 255, 150], [255, 100, 150], [100, 200, 255], [200, 255, 100],
+            [255, 200, 100], [200, 100, 255], [100, 255, 200], [255, 100, 200],
+            [100, 200, 255], [200, 255, 150], [150, 100, 255], [255, 150, 100],
+        ];
+
+        let painting = new Array(Math.floor(canvas.width / PAINT_SCALE))
+            .fill(null).map(() => new Array(Math.floor(canvas.height / PAINT_SCALE)).fill(0));
+
+        function rand(min, max) { return Math.random() * (max - min) + min; }
+
+        class Agent {
+            constructor(behavior, w, h) {
+                this.behavior = behavior;
+                this.x = rand(50, w - 50);
+                this.y = rand(50, h - 50);
+                const angle = rand(0, Math.PI * 2);
+                this.speed = rand(1, 4);
+                this.vx = Math.cos(angle) * this.speed;
+                this.vy = Math.sin(angle) * this.speed;
+                this.hue = rand(0, 360);
+                this.size = rand(3, 8);
+                this.angle = angle;
+                this.phase = rand(0, Math.PI * 2);
+                this.score = 0;
+                this.trail = [];
+                this.trailLength = Math.floor(rand(10, 50));
+                this.targetX = rand(50, w - 50);
+                this.targetY = rand(50, h - 50);
+            }
+
+            update(time, w, h, agents) {
+                this.phase += 0.02;
+                this.hue = (this.hue + 0.5) % 360;
+
+                switch (this.behavior % 8) {
+                    case 0: this.spiral(time, w, h); break;
+                    case 1: this.bounce(time, w, h); break;
+                    case 2: this.wave(time, w, h); break;
+                    case 3: this.chaser(time, w, h, agents); break;
+                    case 4: this.drifter(time, w, h); break;
+                    case 5: this.orbit(time, w, h); break;
+                    case 6: this.zigzag(time, w, h); break;
+                    case 7: this.vortex(time, w, h); break;
+                }
+
+                this.trail.push([this.x, this.y]);
+                if (this.trail.length > this.trailLength) this.trail.shift();
+
+                if (this.x > 0 && this.x < w && this.y > 0 && this.y < h) {
+                    this.score++;
+                }
+            }
+
+            spiral(time, w, h) {
+                const cx = w / 2, cy = h / 2;
+                this.angle += 0.05;
+                const radius = 50 + 80 * Math.abs(Math.sin(this.phase * 0.5));
+                const tx = cx + Math.cos(this.angle) * radius;
+                const ty = cy + Math.sin(this.angle) * radius;
+                this.x += (tx - this.x) * 0.05;
+                this.y += (ty - this.y) * 0.05;
+            }
+
+            bounce(time, w, h) {
+                this.x += this.vx;
+                this.y += this.vy;
+                if (this.x < 0 || this.x > w) { this.vx = -this.vx; this.x = Math.max(0, Math.min(w, this.x)); }
+                if (this.y < 0 || this.y > h) { this.vy = -this.vy; this.y = Math.max(0, Math.min(h, this.y)); }
+            }
+
+            wave(time, w, h) {
+                this.x += this.speed * 2;
+                if (this.x > w) this.x = 0;
+                this.y = h / 2 + Math.sin(this.x * 0.02 + this.phase) * (h * 0.3);
+            }
+
+            chaser(time, w, h, agents) {
+                let nearest = null, minDist = Infinity;
+                for (const a of agents) {
+                    if (a === this) continue;
+                    const d = (a.x - this.x) ** 2 + (a.y - this.y) ** 2;
+                    if (d < minDist) { minDist = d; nearest = a; }
+                }
+                if (nearest) {
+                    const dx = nearest.x - this.x, dy = nearest.y - this.y;
+                    const d = Math.hypot(dx, dy) || 1;
+                    this.vx += (dx / d) * 0.3;
+                    this.vy += (dy / d) * 0.3;
+                    const speed = Math.hypot(this.vx, this.vy);
+                    const clamped = Math.max(0.5, Math.min(5, speed));
+                    this.vx = (this.vx / (speed || 1)) * clamped;
+                    this.vy = (this.vy / (speed || 1)) * clamped;
+                }
+                this.x += this.vx;
+                this.y += this.vy;
+                this.x = Math.max(0, Math.min(w, this.x));
+                this.y = Math.max(0, Math.min(h, this.y));
+            }
+
+            drifter(time, w, h) {
+                this.vx += Math.sin(time * 0.001 + this.phase) * 0.1;
+                this.vy += Math.cos(time * 0.0013 + this.phase * 1.5) * 0.1;
+                this.vx *= 0.98;
+                this.vy *= 0.98;
+                this.x += this.vx;
+                this.y += this.vy;
+                if (this.x < 0) this.x = w;
+                if (this.x > w) this.x = 0;
+                if (this.y < 0) this.y = h;
+                if (this.y > h) this.y = 0;
+            }
+
+            orbit(time, w, h) {
+                const cx = w / 2 + Math.sin(time * 0.001) * 100;
+                const cy = h / 2 + Math.cos(time * 0.0013) * 100;
+                this.angle += 0.03;
+                const radius = 100 + 30 * Math.sin(this.phase);
+                const tx = cx + Math.cos(this.angle) * radius;
+                const ty = cy + Math.sin(this.angle) * radius;
+                this.x += (tx - this.x) * 0.08;
+                this.y += (ty - this.y) * 0.08;
+            }
+
+            zigzag(time, w, h) {
+                const segment = Math.floor(this.phase * 2);
+                this.x += this.speed * 3;
+                this.y += segment % 2 === 0 ? this.speed : -this.speed;
+                if (this.x > w) this.x = 0;
+                if (this.y < 0) this.y = h;
+                if (this.y > h) this.y = 0;
+            }
+
+            vortex(time, w, h) {
+                const cx = w / 2, cy = h / 2;
+                const dx = this.x - cx, dy = this.y - cy;
+                const dist = Math.hypot(dx, dy) || 1;
+                const angleToCenter = Math.atan2(dy, dx);
+                const newAngle = angleToCenter + 0.1 + 50 / (dist + 10);
+                const newDist = dist - 0.5;
+                if (newDist < 10) {
+                    this.x = cx + rand(-50, 50);
+                    this.y = cy + rand(-50, 50);
+                } else {
+                    this.x = cx + Math.cos(newAngle) * newDist;
+                    this.y = cy + Math.sin(newAngle) * newDist;
+                }
+            }
+
+            paint() {
+                const px = Math.min(Math.floor(this.x / PAINT_SCALE), painting.length - 1);
+                const py = Math.min(Math.floor(this.y / PAINT_SCALE), painting[0]?.length - 1 || 0);
+                if (px >= 0 && py >= 0 && painting[px]) {
+                    painting[px][py] = 1;
+                    for (let dx = -1; dx <= 1; dx++) {
+                        for (let dy = -1; dy <= 1; dy++) {
+                            const nx = px + dx, ny = py + dy;
+                            if (nx >= 0 && ny >= 0 && painting[nx] && painting[nx][ny] !== undefined) {
+                                painting[nx][ny] = Math.max(painting[nx][ny], 0.3);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let agents = [];
+
+        function initAgents() {
+            agents = [];
+            for (let i = 0; i < NUM_AGENTS; i++) {
+                agents.push(new Agent(i, canvas.width, canvas.height));
+            }
+        }
+
+        initAgents();
+
+        function clearCanvas() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            painting = new Array(Math.floor(canvas.width / PAINT_SCALE))
+                .fill(null).map(() => new Array(Math.floor(canvas.height / PAINT_SCALE)).fill(0));
+        }
+
+        function toggleTrails() {
+            showTrails = !showTrails;
+        }
+
+        function resetAgents() {
+            initAgents();
+        }
+
+        function render() {
+            if (showTrails) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.03)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            } else {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            for (let i = 0; i < agents.length; i++) {
+                const a = agents[i];
+                const [r, g, b] = AGENT_COLORS[i];
+
+                if (showTrails && a.trail.length > 1) {
+                    ctx.beginPath();
+                    ctx.lineWidth = a.size * 0.5;
+                    for (let j = 0; j < a.trail.length; j++) {
+                        const alpha = j / a.trail.length * 0.6;
+                        ctx.strokeStyle = `rgba(${r},${g},${b},${alpha})`;
+                        if (j === 0) ctx.moveTo(a.trail[j][0], a.trail[j][1]);
+                        else ctx.lineTo(a.trail[j][0], a.trail[j][1]);
+                    }
+                    ctx.stroke();
+                }
+
+                const glowSize = a.size * 3 + Math.sin(Date.now() * 0.005 + a.phase) * 2;
+                const grad = ctx.createRadialGradient(a.x, a.y, 0, a.x, a.y, glowSize);
+                grad.addColorStop(0, `rgba(${r},${g},${b},0.8)`);
+                grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(a.x, a.y, glowSize, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = `rgb(${r},${g},${b})`;
+                ctx.beginPath();
+                ctx.arc(a.x, a.y, a.size * 0.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                a.paint();
+            }
+
+            renderUI();
+        }
+
+        function renderUI() {
+            let html = '<h2>MAL 20 - 20 Agenten</h2>';
+            for (let i = 0; i < agents.length; i++) {
+                const a = agents[i];
+                const [r, g, b] = AGENT_COLORS[i];
+                html += `<div class="agent-row">
+                    <div class="agent-dot" style="background:rgb(${r},${g},${b})"></div>
+                    <span class="agent-name">${AGENT_NAMES[i]}</span>
+                    <span class="agent-score">${a.score}</span>
+                    <span class="agent-behavior">[${BEHAVIORS[a.behavior % 8]}]</span>
+                </div>`;
+            }
+
+            let painted = 0, total = 0;
+            for (let x = 0; x < painting.length; x++) {
+                for (let y = 0; y < painting[x].length; y++) {
+                    total++;
+                    if (painting[x][y] > 0.5) painted++;
+                }
+            }
+            const percent = total > 0 ? (painted / total * 100).toFixed(1) : 0;
+
+            html += `<div id="progress-bar"><div id="progress-fill" style="width:${percent}%"></div></div>`;
+            html += `<div id="progress-text">Canvas bemalt: ${percent}%</div>`;
+
+            ui.innerHTML = html;
+        }
+
+        let lastTime = performance.now();
+
+        function loop(now) {
+            const delta = now - lastTime;
+            lastTime = now;
+
+            for (const a of agents) {
+                a.update(Date.now(), canvas.width, canvas.height, agents);
+            }
+
+            render();
+            requestAnimationFrame(loop);
+        }
+
+        requestAnimationFrame(loop);
+    </script>
+</body>
+</html>
